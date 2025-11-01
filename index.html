@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Counter</title>
+    <!-- Load Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Three.js (for 3D) and GSAP (for animation) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.9.1/gsap.min.js"></script>
+    <!-- Import the Inter font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        /* Apply the Inter font as the default */
+        body {
+            font-family: 'Inter', sans-serif;
+            /* Set a dark background for the 3D scene to pop */
+            background-color: #111827; /* Tailwind's gray-900 */
+        }
+        
+        /* Canvas for the 3D background */
+        #bg-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0; /* Behind everything */
+        }
+    </style>
+</head>
+<body class="transition-colors duration-300">
+
+    <!-- 3D Background Canvas -->
+    <canvas id="bg-canvas"></canvas>
+
+    <!-- Main container to center the counter -->
+    <!-- Added position: relative and z-index to ensure it's above the canvas -->
+    <div class="min-h-screen flex items-center justify-center p-4 relative z-10">
+        
+        <!-- Counter Card: Updated with glassmorphism effect -->
+        <div class="w-full max-w-sm bg-white/10 dark:bg-gray-800/20 backdrop-blur-lg rounded-2xl shadow-2xl p-8">
+            
+            <!-- Title -->
+            <h1 class="text-2xl font-bold text-center text-white mb-6">
+                Counter
+            </h1>
+            
+            <!-- Counter Display -->
+            <div class="text-center mb-8">
+                <!-- Text color updated to be more visible on the new background -->
+                <span id="counter-display" class="text-7xl font-extrabold text-indigo-400 transition-colors">
+                    0
+                </span>
+            </div>
+            
+            <!-- Button Container -->
+            <div class="flex justify-between space-x-4">
+                
+                <!-- Decrement Button -->
+                <button id="decrement-btn" class="w-full py-3 px-5 bg-red-500 hover:bg-red-600 text-white font-semibold rounded-lg shadow-md focus:outline-none focus:ring-2 focus:ring-red-400 focus:ring-opacity-75 transition-all duration-200 ease-in-out transform active:scale-95">
+                    Decrement
+                </button>
+                
+                <!-- Increment Button -->
+                <button id="increment-btn" class="w-full py-3 px-5 bg-green-500 hover:bg-green-600 text-white font-semibold rounded-lg shadow-md focus:outline-none focus:ring-2 focus:ring-green-400 focus:ring-opacity-75 transition-all duration-200 ease-in-out transform active:scale-95">
+                    Increment
+                </button>
+                
+            </div>
+            
+        </div>
+    </div>
+
+    <script>
+        // --- Counter Logic (Existing) ---
+
+        // 1. Initialize the count
+        let count = 0;
+
+        // 2. Get references to the HTML elements
+        const displayElement = document.getElementById('counter-display');
+        const incrementButton = document.getElementById('increment-btn');
+        const decrementButton = document.getElementById('decrement-btn');
+
+        // 3. Add click event listener for the increment button
+        incrementButton.addEventListener('click', () => {
+            count++;
+            updateDisplay();
+            animateIncrement();
+        });
+
+        // 4. Add click event listener for the decrement button
+        decrementButton.addEventListener('click', () => {
+            count--;
+            updateDisplay();
+            animateDecrement();
+        });
+
+        // 5. Create a function to update the display's text
+        function updateDisplay() {
+            displayElement.textContent = count;
+            
+            // Updated colors for better contrast on the glass background
+            if (count > 0) {
+                displayElement.classList.remove('text-red-400', 'text-gray-300');
+                displayElement.classList.add('text-indigo-400');
+            } else if (count < 0) {
+                displayElement.classList.remove('text-indigo-400', 'text-gray-300');
+                displayElement.classList.add('text-red-400');
+            } else {
+                displayElement.classList.remove('text-indigo-400', 'text-red-400');
+                displayElement.classList.add('text-indigo-400'); // Default to indigo
+            }
+        }
+
+        // --- Three.js & GSAP 3D Background Logic ---
+
+        // 0. Mouse position variables
+        let mouseX = 0;
+        let mouseY = 0;
+        // FIX: Changed from const to let to allow reassignment on window resize
+        let windowHalfX = window.innerWidth / 2;
+        let windowHalfY = window.innerHeight / 2;
+
+        // 1. Setup Scene, Camera, and Renderer
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const canvas = document.getElementById('bg-canvas');
+        const renderer = new THREE.WebGLRenderer({
+            canvas: canvas
+        });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setClearColor(0x111827); // Set background color to match body
+
+        // 2. Create 3D Object (the cube)
+        const geometry = new THREE.BoxGeometry(1.5, 1.5, 1.5);
+        const material = new THREE.MeshStandardMaterial({
+            color: 0x6366F1, // Indigo color
+            roughness: 0.5
+        });
+        const cube = new THREE.Mesh(geometry, material);
+        scene.add(cube);
+
+        // 3. NEW: Create Particle System
+        const particleCount = 5000;
+        const particlesGeometry = new THREE.BufferGeometry();
+        const posArray = new Float32Array(particleCount * 3);
+
+        for (let i = 0; i < particleCount * 3; i++) {
+            posArray[i] = (Math.random() - 0.5) * 10; // Random positions in a 10x10x10 cube
+        }
+
+        particlesGeometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+        const particlesMaterial = new THREE.PointsMaterial({
+            size: 0.015,
+            color: 0xffffff
+        });
+        const particlesMesh = new THREE.Points(particlesGeometry, particlesMaterial);
+        scene.add(particlesMesh);
+
+
+        // 4. Add Lights
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+        scene.add(ambientLight);
+        
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+        directionalLight.position.set(5, 5, 5);
+        scene.add(directionalLight);
+
+        // 5. Set Camera Position
+        camera.position.z = 5;
+
+        // 6. Handle Window Resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            
+            // Update mouse tracking helpers
+            // This is where the error was. windowHalfX/Y are now 'let'
+            windowHalfX = window.innerWidth / 2;
+            windowHalfY = window.innerHeight / 2;
+        });
+
+        // 7. NEW: Handle Mouse Movement
+        document.addEventListener('mousemove', onDocumentMouseMove);
+
+        function onDocumentMouseMove(event) {
+            mouseX = (event.clientX - windowHalfX) / windowHalfX; // Normalized -1 to 1
+            mouseY = (event.clientY - windowHalfY) / windowHalfY; // Normalized -1 to 1
+        }
+
+        // 8. Animation Loop
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Slow continuous rotation for cube
+            cube.rotation.x += 0.005;
+            cube.rotation.y += 0.005;
+
+            // Slow continuous rotation for particles
+            particlesMesh.rotation.y += 0.0005;
+
+            // NEW: Parallax effect for camera
+            // Move camera slightly based on mouse position for a 3D effect
+            camera.position.x += (mouseX * 0.5 - camera.position.x) * 0.05;
+            camera.position.y += (-mouseY * 0.5 - camera.position.y) * 0.05;
+            // Ensure camera is always looking at the center
+            camera.lookAt(scene.position);
+
+            renderer.render(scene, camera);
+        }
+        // Start the animation loop on window load
+        window.onload = animate;
+
+        // 9. GSAP Animations for Buttons (Unchanged)
+        
+        // GSAP timeline for increment
+        function animateIncrement() {
+            const tl = gsap.timeline();
+            tl.to(cube.rotation, {
+                y: cube.rotation.y + Math.PI * 0.5,
+                duration: 0.4,
+                ease: "power2.out"
+            })
+            .to(cube.scale, {
+                x: 1.2, y: 1.2, z: 1.2,
+                duration: 0.2,
+                ease: "power2.out"
+            }, "-=0.4")
+            .to(cube.scale, {
+                x: 1, y: 1, z: 1,
+                duration: 0.3,
+                ease: "power2.in"
+            });
+        }
+        
+        // GSAP timeline for decrement
+        function animateDecrement() {
+             const tl = gsap.timeline();
+            tl.to(cube.rotation, {
+                y: cube.rotation.y - Math.PI * 0.5,
+                duration: 0.4,
+                ease: "power2.out"
+            })
+            .to(cube.scale, {
+                x: 0.8, y: 0.8, z: 0.8,
+                duration: 0.2,
+                ease: "power2.out"
+            }, "-=0.4")
+            .to(cube.scale, {
+                x: 1, y: 1, z: 1,
+                duration: 0.3,
+                ease: "power2.in"
+            });
+        }
+
+    </script>
+</body>
+</html>
+
